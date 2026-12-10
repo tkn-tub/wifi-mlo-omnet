@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -23,6 +25,8 @@
 #include "inet/linklayer/common/VlanTag_m.h"
 #include "inet/linklayer/common/UserPriorityTag_m.h"
 #include "inet/linklayer/ieee8021d/common/Ieee8021dInterfaceData.h"
+#include "inet/common/SequenceNumberTag_m.h"
+#include "inet/protocolelement/redundancy/StreamTag_m.h"
 
 namespace inet {
 
@@ -75,6 +79,11 @@ void MLOIeee8021dRelay::handleLowerPacket(Packet *incomingPacket)
         auto& macAddressReq = outgoingPacket->addTag<MacAddressReq>();
         macAddressReq->setSrcAddress(sourceAddress);
         macAddressReq->setDestAddress(destinationAddress);
+        // the stream and sequence number of an IEEE 802.1CB stream, so that it can be replicated again after the relay
+        if (auto streamInd = incomingPacket->findTag<StreamInd>())
+            outgoingPacket->addTag<StreamInd>()->setStreamName(streamInd->getStreamName());
+        if (auto sequenceNumberInd = incomingPacket->findTag<SequenceNumberInd>())
+            outgoingPacket->addTag<SequenceNumberInd>()->setSequenceNumber(sequenceNumberInd->getSequenceNumber());
 
         // IMPORTANT: Inbound interface information should be passed back to U-MAC.
         outgoingPacket->addTagIfAbsent<InterfaceInd>()->setInterfaceId(incomingInterfaceId);

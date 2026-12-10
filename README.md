@@ -1,57 +1,47 @@
-# Implementation of Wi-Fi 7 MLO in OMNeT++ #
+# Wi-Fi 7 Multi-Link Operation in OMNeT++
 
-This repo is the OMNeT++ project for MLO implementation. We use OMNeT++ v6.4.0 and INET v4.7.0. The MLO framework is mostly implemented on top of the existing 802.11 mechanisms in INET. 
+An OMNeT++/INET simulation model of **IEEE 802.11be (Wi-Fi 7) multi-link operation (MLO)**. A multi-link device (MLD)
+has one 802.11 interface per link, e.g. on 2.4 and 5 GHz, under a common upper MAC that decides on which link each frame
+is sent and presents the links as one interface to the layers above. The model is built on the 802.11 mechanisms of
+INET and is the base of several projects that study what MLO can offer, such as redundancy, time-aware shaping, and
+target wake time.
 
-## General Overview
-
-`src` and `simulations` folders include the source code for implemented/extended modules, and example simulation setups and configurations, respectively. Here, we describe the main modules in the source files. The following project tree also shows an overview of these modules, excluding the files.
-
-```
-├───src
-│    ├───common
-│    ├───lmac
-│    │   ├───llc
-│    │   ├───mac
-│    │   │   ├───channelaccess
-│    │   │   ├───contention
-│    │   │   └───coordinationfunction
-│    │   └───portal
-│    ├───umac
-│    ├───protocolbase
-│    └───node
-└───simulations
-```
-
-### MLO Station and Access Point
-
-Under `src/node`, you can find the implementation of MLO station (endpoint) and access point. They are encapsulation of several other modules as described in the respective *.ned* files. The figure below shows the implementation of the MLO station. For simplicity, the details beyond MAC layer implementation are excluded.
+## Overview
 
 <p align="center"><img src="images/mlo-omnet.png" alt="architecture" height="390" width="550"></p>
 
-`MLOStation` follows a similar structure with the main OMNeT++ module `WirelessHost` that represents a generic implementation of TCP/IP stack over wireless interfaces. It simply encapsulates `MLOLinkLayerNodeBase` (under `src/protocolbase`), which is the main module encapsulating MLO-specific layers, e.g., U-MAC and multiple L-MAC instances. Therefore, you generally do not modify `MLOStation` but `MLOLinkLayerNodeBase` to extend 802.11 MAC layer with additional modules besides U-MAC and L-MAC.
+The **upper MAC (U-MAC)** distributes the frames over the links and unifies the addresses of the links. Each **lower MAC
+(L-MAC)** is an 802.11 interface of one link, with its own channel access, management, and radio. Station and access
+point share the U-MAC and the L-MACs.
 
-`MLOAccessPoint` is a reimplementation of the OMNeT++ module `AccessPoint` with an additional U-MAC layer. Unlike the station, you can directly modify this to add new modules interplaying with MLO features, e.g., a packet scheduler, QoS classifier etc. Overall, it has the same MAC layer implementation with `MLOStation` and additional bridging modules existing in OMNeT++. Any modifications in U-MAC and L-MAC implementations would directly be observed in both station and access point as they share the same modules presented in the following sections.
+## Modules
 
-### Wireless Interface and Lower MAC (L-MAC)
+| Module | Purpose |
+|---|---|
+| `node/MLOStation`, `node/MLOAccessPoint` | MLO station and access point; extend the station through `protocolbase/MLOLinkLayerNodeBase`. |
+| `umac/UMac` | U-MAC that sends every frame on its default link; base of the other U-MACs. |
+| `umac/RandomUMac` | Sends every frame on a random link (link aggregation). |
+| `umac/RedundancyUMac` | Sends a copy of every frame on every link that is up. |
+| `lmac/Ieee80211LInterface` | The 802.11 interface of one link (L-MAC). |
+| `lmac/mac/`, `lmac/mgmt/`, `lmac/llc/`, `lmac/portal/` | INET's 802.11 MAC, management, LLC and portal, adapted to MLO and with corrections of INET (see `CHANGELOG.md`). |
+| `relay/MLOIeee8021dRelay` | INET's 802.1D relay of the access point; forwards a frame on the interface it arrived on and leaves the choice of the link to the U-MAC. |
 
-You can find the relevant information in the reference paper.
+## Simulation Scenarios
 
-### Upper MAC (U-MAC)
+`simulations/omnetpp.ini`: MLO stations around an MLO access point with a 2.4 and a 5 GHz link, with UDP traffic
+between the stations; the U-MAC type selects single-link operation, link aggregation, or redundancy.
 
-You can find the relevant information in the reference paper.
+## Getting Started
 
-## Installation Notes 
-
-1. Several Eclipse configuration files in the repo (*.nedfolders, .nedexclusions, .oppbuildspec*) represent the project settings that everyone needs to follow. Alternatively, you can check the correct settings on the following screenshot:
+Requires [OMNeT++ 6.4](https://omnetpp.org/) and [INET 4.7.0](https://inet.omnetpp.org/), side by side in one
+workspace as `inet-4.7.0` and `mlo`, with `inet-4.7.0` as a referenced project. The project settings are part of the
+repository (`.nedfolders`, `.nedexclusions`, `.oppbuildspec`):
 
 <p align="center"><img src="images/project-settings.png" alt="settings" height="390" width="550"></p>
 
-Additionally, `inet-4.7.0` should be added to the project references.
+## Citation
 
-## Reference
-
-To cite this MLO implementation in your publications, you can use the following bib entry:
-```
+```bibtex
 @inproceedings{ergenc2025open,
   author = {Ergen{\c{c}}, Doganalp and Dressler, Falko},
   title = {{An Open Source Implementation of Wi-Fi 7 Multi-Link Operation in OMNeT++}},
@@ -68,3 +58,7 @@ To cite this MLO implementation in your publications, you can use the following 
 ## Acknowledgements
 
 Thanks Andras Varga ([andras](https://github.com/avarga)) for the fixes on protocol dependencies.
+
+## License
+
+GNU Lesser General Public License v3.0 (LGPL-3.0).

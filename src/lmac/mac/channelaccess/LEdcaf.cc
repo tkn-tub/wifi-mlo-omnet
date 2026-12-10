@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -29,6 +31,7 @@ namespace ieee80211 {
 
 Define_Module(LEdcaf);
 
+// Records the number of packets still queued at the end of the simulation.
 void LEdcaf::finish() {
 
     // TODO: Need to make sure no packets are received in the queues but when we try to use the whole link capacity
@@ -61,10 +64,28 @@ void LEdcaf::initialize(int stage)
     }
 }
 
+void LEdcaf::calculateTimingParameters()
+{
+    Edcaf::calculateTimingParameters();
+    // subclasses with their own NED type (e.g. LEdcafRtwt of mlo-rtwt) may lack the parameter
+    simtime_t configuredSlotTime = hasPar("slotTime") ? par("slotTime").doubleValue() : -1;
+    if (configuredSlotTime < 0)
+        return;
+    // same formulas as Edcaf::calculateTimingParameters(), with the configured slot time
+    slotTime = configuredSlotTime;
+    int aifsn = par("aifsn");
+    ifs = sifs + (aifsn != -1 ? aifsn : getAifsNumber(ac)) * slotTime;
+    eifs = sifs + ifs + modeSet->getSlowestMandatoryMode()->getDuration(LENGTH_ACK);
+    ASSERT(ifs > sifs);
+    EV_DEBUG << "Timing parameters with the configured slot time: slotTime = " << slotTime << ", ifs = " << ifs << ", eifs = " << eifs << std::endl;
+}
+
+// Returns the current backoff counter.
 int LEdcaf::getBackoffCounter() {
     return contention->getBackoffCounter();
 }
 
+// Returns the number of packets in the pending queue.
 int LEdcaf::getQueueSize() {
     return pendingQueue->getNumPackets();
 }

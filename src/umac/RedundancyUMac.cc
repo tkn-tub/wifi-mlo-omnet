@@ -1,4 +1,6 @@
 //
+// Author: Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -25,6 +27,7 @@ using namespace std;
 
 Register_Class(RedundancyUMac);
 
+// Sends a copy of the packet on every interface that is up.
 void RedundancyUMac::sendPacket(Packet *packet) {
 
     for(int i = 0; i < ift->getNumInterfaces(); i++) {

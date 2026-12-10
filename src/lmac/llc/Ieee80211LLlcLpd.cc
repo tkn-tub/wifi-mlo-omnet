@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -39,6 +41,7 @@ namespace ieee80211 {
 
 Define_Module(Ieee80211LLlcLpd);
 
+// Removes the LLC header and tags the frame with its payload protocol for the U-MAC.
 void Ieee80211LLlcLpd::decapsulate(Packet *frame)
 {
     const auto& llcHeader = frame->popAtFront<Ieee8022LlcHeader>();

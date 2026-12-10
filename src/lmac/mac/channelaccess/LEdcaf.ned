@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -24,14 +26,14 @@ import inet.linklayer.ieee80211.mac.originator.QosRecoveryProcedure;
 import inet.linklayer.ieee80211.mac.originator.TxopProcedure;
 import inet.linklayer.ieee80211.mac.queue.InProgressFrames;
 
-import mlo.lmac.mac.originator.QosNoAckHandler;
+import mlo.lmac.mac.originator.IQosAckHandler;
 
 module LEdcaf extends Module
 {
     parameters:
         @class(inet::ieee80211::LEdcaf);
         displayStringTextFormat = default("{accessCategory}\n{contentionState}");
-        contention.typename = "LContention";
+        contention.typename = default("LContention");
         
         string rxModule;
         string collisionControllerModule;
@@ -40,6 +42,11 @@ module LEdcaf extends Module
         int aifsn = default(-1);
         int cwMin = default(-1);
         int cwMax = default(-1);
+        // Slot time of the channel access (AIFS and backoff); -1: slot time of the mode set.
+        // INET takes the slot time from the mode set without a parameter, and its HT modes in
+        // the 2.4 GHz band return the long slot of 20 us (802.11b coexistence); an HT-only BSS
+        // uses the short slot of 9 us.
+        double slotTime @unit(s) = default(-1s);
         @class(Edcaf);
         @display("i=block/queue");
         @signal[packetSentToPeer](type=inet::Packet);
@@ -68,7 +75,7 @@ module LEdcaf extends Module
                 @display("p=100,300");
         }
         // TODO consider moving QosRecoveryProcedure and QosAckHandler from Edcaf to Hcf, because they seem to be prepared to handle all ACs?
-        ackHandler: QosNoAckHandler {
+        ackHandler: <default("QosNoAckHandler")> like IQosAckHandler {
             parameters:
                 @display("p=100,400");
         }

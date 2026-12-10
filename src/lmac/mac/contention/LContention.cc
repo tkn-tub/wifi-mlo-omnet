@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -26,6 +28,7 @@ namespace ieee80211 {
 
 Define_Module(LContention);
 
+// Returns the backoff slots drawn for the current contention.
 int LContention::getBackoffCounter() {
     //computeRemainingBackoffSlots();
     return backoffSlots;

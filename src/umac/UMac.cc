@@ -1,4 +1,6 @@
 //
+// Author: Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -44,6 +46,7 @@ using namespace std;
 
 Register_Class(UMac);
 
+// Finds the gates and the interface table, starts the statistics timer, and unifies the MAC addresses of the links.
 void UMac::initialize(int stage)
 {
     LayeredProtocolBase::initialize(stage);
@@ -100,6 +103,7 @@ void UMac::initialize(int stage)
     }
 }
 
+// Gives all links the MAC address of the first interface, the address of the MLD.
 void UMac::reassignMacAddress() {
 
     // IMPORTANT: Need to get the address of the __first__ interface with the __smallest__ address to comply with Global ARP and OMNeT++ addressing
@@ -113,6 +117,7 @@ void UMac::reassignMacAddress() {
     }
 }
 
+// Gives all links the network address of the first interface.
 void UMac::reassignNetworkAddress() {
 
     // IMPORTANT: Need to get the address of the __first__ interface with the __smallest__ address to comply with Global ARP and OMNeT++ addressing
@@ -126,6 +131,7 @@ void UMac::reassignNetworkAddress() {
     }
 }
 
+// Dispatches a message by where it came from.
 void UMac::handleMessageWhenUp(cMessage *message)
 {
     if (message->isSelfMessage())
@@ -140,6 +146,7 @@ void UMac::handleMessageWhenUp(cMessage *message)
         throw cRuntimeError("Message '%s' received on unexpected gate '%s'", message->getName(), message->getArrivalGate()->getFullName());
 }
 
+// Passes an upper packet to the classifier, if any, or handles it directly.
 void UMac::handleUpperMessage(cMessage *message)
 {
     if (!message->isPacket())
@@ -152,6 +159,7 @@ void UMac::handleUpperMessage(cMessage *message)
     }
 }
 
+// Handles a packet or a command from the L-MACs.
 void UMac::handleLowerMessage(cMessage *message)
 {
     if (!message->isPacket()){
@@ -162,6 +170,7 @@ void UMac::handleLowerMessage(cMessage *message)
     }
 }
 
+// Prepares a packet from the upper layer and sends it to a link.
 void UMac::handleUpperPacket(Packet *packet) {
     //std::cout << this->getParentModule()->getName() << "." << this->getName() << "." <<  __func__ << "() logs - " << "Sent  " << packet->getName() << endl;
 
@@ -195,6 +204,7 @@ void UMac::handleUpperPacket(Packet *packet) {
     }
 }
 
+// Sends the packet on the default link.
 void UMac::sendPacket(Packet *packet) {
     // Sending to packets to the main interface, e.g., the first one registered.
     NetworkInterface *targetIft = ift->findInterfaceByName(defaultInterfaceName);
@@ -208,6 +218,7 @@ void UMac::sendPacket(Packet *packet) {
     }
 }
 
+// Sends a copy of the packet on every interface that is up.
 void UMac::sendTestPacket(Packet *packet) {
     // Sending packets through all interfaces
     for(int i = 0; i < ift->getNumInterfaces(); i++) {
@@ -222,10 +233,12 @@ void UMac::sendTestPacket(Packet *packet) {
     delete packet;
 }
 
+// Handles a packet that the classifier has tagged.
 void UMac::handleClassifierMessage(cMessage *message) {
     handleUpperPacket(check_and_cast<Packet *>(message));
 }
 
+// Updates the link parameters and passes a received packet to the upper layer.
 void UMac::handleLowerPacket(Packet *packet) {
     //std::cout << this->getParentModule()->getName() << "." << this->getName() << "." <<  __func__ << "() logs - Received " << packet->getName() << " from " << packet->getSenderModule()->getParentModule()->getFullName() << endl;
 
@@ -254,6 +267,7 @@ void UMac::handleLowerPacket(Packet *packet) {
     send(packet, upperLayerOutGateId);
 }
 
+// Counts a received application packet per link.
 void UMac::updateStatistics(Packet *packet) {
 
     int receivedIftId = packet->getTag<InterfaceInd>()->getInterfaceId();
@@ -281,6 +295,7 @@ void UMac::updateStatistics(Packet *packet) {
     }
 }
 
+// Stores the SNIR of the link that a packet arrived on.
 void UMac::updateLinkQosParameters(Packet *packet) {
 
     if (packet->findTag<InterfaceInd>() && packet->findTag<SnirInd>()) {
@@ -303,6 +318,7 @@ void UMac::updateLinkQosParameters(Packet *packet) {
 
 }
 
+// Collects the channel access parameters of every link.
 void UMac::updateChannelAccessParameters() {
     for(int i = 0; i < ift->getNumInterfaces(); i++) {
         auto iface = ift->getInterface(i);
@@ -322,6 +338,7 @@ void UMac::updateChannelAccessParameters() {
     }
 }
 
+// Prints the QoS and channel access parameters of every link.
 void UMac::printLinkOverview() {
     for (auto it = lot.begin(); it != lot.end(); it++) {
 
@@ -338,6 +355,7 @@ void UMac::printLinkOverview() {
     }
 }
 
+// Records the statistics periodically.
 void UMac::handleSelfMessage(cMessage *message) {
 
     if(message->getKind() == 0) { // record statistics message
@@ -349,25 +367,31 @@ void UMac::handleSelfMessage(cMessage *message) {
     delete message;
 }
 
+// Discards a command from the upper layer.
 void UMac::handleUpperCommand(cMessage *message) {
     delete message;
 }
+// Discards a command from the L-MACs.
 void UMac::handleLowerCommand(cMessage *message) {
     delete message;
 }
 
+// Tells whether the message came from the upper layer.
 bool UMac::isUpperMessage(cMessage *message) const {
     return message->getArrivalGateId() == upperLayerInGateId;
 }
 
+// Tells whether the message came from the L-MACs.
 bool UMac::isLowerMessage(cMessage *message) const {
     return message->getArrivalGateId() == lowerLayerInGateId;
 }
 
+// Tells whether the message came from the classifier.
 bool UMac::isClassifierMessage(cMessage *message) const {
     return message->getArrivalGateId() == classifierInGateId;
 }
 
+// Records the received packets per link and in total.
 void UMac::recordStatistics() {
     std::vector<int> totalReceivedPackets;
 
@@ -386,6 +410,7 @@ void UMac::recordStatistics() {
     recordScalar("#total unique received", uniqueReceivedPackets);
 }
 
+// Prints and records the received packets per link at the end of the simulation.
 void UMac::finish() {
     std::vector<int> totalReceivedPackets;
 

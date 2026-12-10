@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -40,6 +42,8 @@ class LEdcaf : public Edcaf
 
     void initialize(int stage) override;
     virtual void channelAccessGranted() override;
+    // Recomputes AIFS and EIFS with the slotTime parameter, unless it is -1 (see LEdcaf.ned)
+    virtual void calculateTimingParameters() override;
 
 };
 

@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -22,6 +24,11 @@ module Ieee80211LMgmtSta extends Ieee80211MgmtSta like IIeee80211LMgmt
 {
     parameters:
         @class(inet::ieee80211::Ieee80211LMgmtSta);
+        // The station considers its AP lost, and scans and associates again, after this many
+        // beacon intervals without a beacon of the AP (need not be an integer). Default 3.5, as
+        // INET's constant MAX_BEACONS_MISSED; Linux mac80211 counts 7 lost beacons before it
+        // probes the AP (IEEE80211_BEACON_LOSS_COUNT).
+        double maxBeaconsMissed = default(3.5);
         
     gates:
         output llcOut @loose;

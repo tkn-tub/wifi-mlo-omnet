@@ -2,7 +2,7 @@
 # OMNeT++/OMNEST Makefile for $(LIB_PREFIX)mlo
 #
 # This file was generated with the command:
-#  opp_makemake --make-so -f --deep -O out -KINET_4_7_0_PROJ=../inet-4.7.0 -DINET_IMPORT -I. -I$$\(INET_4_7_0_PROJ\)/src -L$$\(INET_4_7_0_PROJ\)/src -lINET$$\(D\)
+#  opp_makemake --make-so -f --deep -O out -KINET_4_7_0_PROJ=../inet-4.7.0 -DINET_IMPORT -I. -I$(INET_4_7_0_PROJ)/src -L$(INET_4_7_0_PROJ)/src -lINET$(D)
 #
 
 # Name of target to be created (-o option)
@@ -32,11 +32,18 @@ OBJS = \
     $O/src/lmac/mac/Ieee80211beProtocol.o \
     $O/src/lmac/mac/Ieee80211LMac.o \
     $O/src/lmac/mac/LDs.o \
+    $O/src/lmac/mac/blockack/LOriginatorBlockAckAgreementHandler.o \
+    $O/src/lmac/mac/blockack/LRecipientBlockAck.o \
     $O/src/lmac/mac/channelaccess/LEdca.o \
     $O/src/lmac/mac/channelaccess/LEdcaf.o \
     $O/src/lmac/mac/contention/LContention.o \
     $O/src/lmac/mac/coordinationfunction/LHcf.o \
+    $O/src/lmac/mac/framesequence/LHcfFs.o \
+    $O/src/lmac/mac/originator/LOriginatorQosAckPolicy.o \
+    $O/src/lmac/mac/originator/LOriginatorQosMacDataService.o \
     $O/src/lmac/mac/originator/QosNoAckHandler.o \
+    $O/src/lmac/mac/protectionmechanism/LSingleProtectionMechanism.o \
+    $O/src/lmac/mac/recipient/LRecipientQosMacDataService.o \
     $O/src/lmac/mgmt/Ieee80211LAgentSta.o \
     $O/src/lmac/mgmt/Ieee80211LMgmtAp.o \
     $O/src/lmac/mgmt/Ieee80211LMgmtSta.o \
@@ -110,8 +117,6 @@ endif
 
 #------------------------------------------------------------------------------
 # User-supplied makefile fragment(s)
--include makefrag
-
 #------------------------------------------------------------------------------
 
 # Main target

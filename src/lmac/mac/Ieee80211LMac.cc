@@ -1,5 +1,6 @@
 //
 // Copyright (C) 2016 OpenSim Ltd.
+// Modified by Doganalp Ergenc, 2026
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
@@ -42,14 +43,17 @@ using namespace inet::physicallayer;
 
 Define_Module(Ieee80211LMac);
 
+// Creates the L-MAC.
 Ieee80211LMac::Ieee80211LMac()
 {
 }
 
+// Deletes a pending radio configuration message (and clears it: the destructor of Ieee80211Mac deletes it too).
 Ieee80211LMac::~Ieee80211LMac()
 {
     if (pendingRadioConfigMsg)
         delete pendingRadioConfigMsg;
+    pendingRadioConfigMsg = nullptr;
 }
 
 void Ieee80211LMac::initialize(int stage)
@@ -88,6 +92,7 @@ void Ieee80211LMac::initialize(int stage)
     }
 }
 
+// Returns the channel access parameters of every access category, tagged with this interface.
 std::vector<ChannelAccessParameters> Ieee80211LMac::getChannelAccessParams() {
 
     std::vector<ChannelAccessParameters> params = hcf->getChannelAccessParams();

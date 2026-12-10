@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -25,16 +27,17 @@ import inet.linklayer.ieee80211.mac.contract.IRateControl;
 import inet.linklayer.ieee80211.mac.contract.IRecipientBlockAckAgreementPolicy;
 import inet.linklayer.ieee80211.mac.contract.IRecipientQosAckPolicy;
 import inet.linklayer.ieee80211.mac.contract.IRtsPolicy;
-import inet.linklayer.ieee80211.mac.originator.OriginatorQosMacDataService;
-import inet.linklayer.ieee80211.mac.protectionmechanism.SingleProtectionMechanism;
-import inet.linklayer.ieee80211.mac.rateselection.QosRateSelection;
-import inet.linklayer.ieee80211.mac.recipient.RecipientQosMacDataService;
+import mlo.lmac.mac.originator.IOriginatorQosMacDataService;
+import mlo.lmac.mac.protectionmechanism.ISingleProtectionMechanism;
+import inet.linklayer.ieee80211.mac.contract.IRateSelection;
+import mlo.lmac.mac.recipient.IRecipientQosMacDataService;
 
 import inet.common.Module;
 import mlo.lmac.mac.channelaccess.LEdca;
 
 //
-// Implements the HCF (Hybrid Coordination Function) for IEEE 802.11.
+// Implements the HCF (Hybrid Coordination Function) for IEEE 802.11 (see LHcf.h for the
+// corrections of INET's Hcf).
 //
 module LHcf extends Module like IHcf
 {
@@ -43,6 +46,16 @@ module LHcf extends Module like IHcf
         displayStringTextFormat = default("{frameSequenceInfo}");
         bool isBlockAckSupported = default(false);
         bool isAckRequired = default(true);
+        // true: the ack policy computed by originatorAckPolicy (Block Ack once a block ack
+        // agreement is set up) is written into the QoS data frames, as INET's Hcf does. false:
+        // the earlier behaviour of LHcf, which computed the policy but did not apply it, so that
+        // every data frame asked for a normal ACK although an agreement was set up.
+        bool applyOriginatorAckPolicy = default(true);
+        // An ADDBA exchange without response for this long is started again with the next data
+        // frame of its TID (802.11 ADDBAFailureTimeout). Default 1s: long against any exchange,
+        // short against a run. 0s: never, as INET, which keeps an agreement without response for
+        // good, so that the TID uses normal ACKs for the rest of the run.
+        double addbaFailureTimeout @unit(s) = default(1s);
 	
         string rxModule;
         string txModule;
@@ -99,19 +112,19 @@ module LHcf extends Module like IHcf
             parameters:
                 @display("p=150,200");
         }
-        originatorMacDataService: OriginatorQosMacDataService {
+        originatorMacDataService: <default("LOriginatorQosMacDataService")> like IOriginatorQosMacDataService {
             parameters:
                 @display("p=150,300");
         }
-        recipientMacDataService: RecipientQosMacDataService {
+        recipientMacDataService: <default("LRecipientQosMacDataService")> like IRecipientQosMacDataService {
             parameters:
                 @display("p=150,400");
         }
-        singleProtectionMechanism: SingleProtectionMechanism {
+        singleProtectionMechanism: <default("LSingleProtectionMechanism")> like ISingleProtectionMechanism {
             parameters:
                 @display("p=150,500");
         }
-        rateSelection: QosRateSelection {
+        rateSelection: <default("LQosRateSelection")> like IRateSelection {
             parameters:
                 rateControlModule = "^.rateControl";
                 @display("p=350,100");
@@ -120,7 +133,7 @@ module LHcf extends Module like IHcf
             parameters:
                 @display("p=350,200");
         }
-        originatorAckPolicy: <default("OriginatorQosAckPolicy")> like IOriginatorQosAckPolicy {
+        originatorAckPolicy: <default("LOriginatorQosAckPolicy")> like IOriginatorQosAckPolicy {
             parameters:
                 @display("p=550,100");
         }

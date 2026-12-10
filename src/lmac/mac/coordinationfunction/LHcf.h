@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -54,6 +56,23 @@ namespace ieee80211 {
 
 /**
  * Implements IEEE 802.11 Hybrid Coordination Function.
+ *
+ * Corrections of INET's Hcf (and of the earlier copy of it here):
+ *  - The ack policy of originatorAckPolicy (Block Ack once a block ack agreement is set up)
+ *    is written into the data frames only with applyOriginatorAckPolicy (see LHcf.ned), and
+ *    the rate selection and the Duration/ID field see the header with this policy (INET's
+ *    Hcf passes them the header from before the update).
+ *  - A BlockAckReq is sent within the TXOP of the frames it acknowledges, also after the last
+ *    data frame, and a pending BlockAckReq alone (e.g. to repeat it after a lost BlockAck) is
+ *    a frame to transmit that starts a TXOP (LHcfFs, isBlockAckReqPending()).
+ *  - An access category without a frame to transmit (only a BlockAckReq pending) does not
+ *    fail in an internal collision.
+ *  - An ADDBA exchange without response is started again after addbaFailureTimeout
+ *    (LOriginatorBlockAckAgreementHandler); the BlockAck of the recipient is correct across
+ *    the wrap of the sequence numbers (LRecipientBlockAckProcedure).
+ *
+ * Subclasses can restrict the channel access (e.g. to the gates of a time-aware shaper, see
+ * mlo-tas) with acceptChannelGrant(), canContinueTxop() and hasFrameToTransmit(ac).
  */
 class LHcf : public Hcf {
 
@@ -61,13 +80,14 @@ class LHcf : public Hcf {
     LEdca *edca = nullptr;
 
     bool isAckRequired;
+    bool applyOriginatorAckPolicy = false;
 
     int sentPackets = 0;
 
     void initialize(int stage) override;
-    void handleInternalCollision(std::vector<LEdcaf *> internallyCollidedEdcafs);
+    virtual void handleInternalCollision(std::vector<LEdcaf *> internallyCollidedEdcafs);
     FrameSequenceContext *buildContext(AccessCategory ac);
-    void startFrameSequence(AccessCategory ac);
+    virtual void startFrameSequence(AccessCategory ac);
     void transmitFrame(Packet *packet, simtime_t ifs) override;
     void transmissionComplete(Packet *packet, const Ptr<const Ieee80211MacHeader>& header) override;
     bool hasFrameToTransmit() override;
@@ -87,11 +107,23 @@ class LHcf : public Hcf {
 
     void sendUp(const std::vector<Packet *>& completeFrames);
 
+    // access category of an upper frame: management frames AC_VO, data frames by their TID
+    virtual AccessCategory classifyUpperFrame(const Ptr<const Ieee80211DataOrMgmtHeader>& header);
+    // whether the access category that has won the channel uses it now; if not, the channel is
+    // released and the frames wait (true here)
+    virtual bool acceptChannelGrant(AccessCategory ac) { return true; }
+    // called when the TXOP of ac has ended and the channel has been released, before ac contends again
+    virtual void handleTxopEnd(AccessCategory ac) {}
+
   public:
     std::vector<ChannelAccessParameters> getChannelAccessParams();
     void processUpperFrame(Packet *packet, const Ptr<const Ieee80211DataOrMgmtHeader>& header) override;
     void processLowerFrame(Packet *packet, const Ptr<const Ieee80211MacHeader>& header) override;
     virtual void channelGranted(IChannelAccess *channelAccess) override;
+    // whether the TXOP of ac may continue with another frame exchange (asked by LHcfFs; true here)
+    virtual bool canContinueTxop(AccessCategory ac) { return true; }
+    // a BlockAckReq is due for the frames of ac
+    virtual bool isBlockAckReqPending(AccessCategory ac);
 };
 
 } /* namespace ieee80211 */

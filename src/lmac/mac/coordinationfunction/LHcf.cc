@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -18,14 +20,14 @@
 
 #include "LHcf.h"
 #include "inet/linklayer/ieee80211/mac/coordinationfunction/Hcf.h"
-#include "inet/linklayer/ieee80211/mac/blockack/OriginatorBlockAckAgreementHandler.h"
 #include "inet/linklayer/ieee80211/mac/blockack/OriginatorBlockAckProcedure.h"
-#include "inet/linklayer/ieee80211/mac/blockack/RecipientBlockAckAgreementHandler.h"
-#include "inet/linklayer/ieee80211/mac/framesequence/HcfFs.h"
 #include "inet/linklayer/ieee80211/mac/recipient/RecipientAckProcedure.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
 
 #include "src/lmac/mac/Ieee80211LMac.h"
+#include "src/lmac/mac/blockack/LOriginatorBlockAckAgreementHandler.h"
+#include "src/lmac/mac/blockack/LRecipientBlockAck.h"
+#include "src/lmac/mac/framesequence/LHcfFs.h"
 
 namespace inet {
 namespace ieee80211 {
@@ -37,6 +39,7 @@ void LHcf::initialize(int stage)
     ModeSetListener::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
         isAckRequired = par("isAckRequired");
+        applyOriginatorAckPolicy = par("applyOriginatorAckPolicy");
         mac = check_and_cast<Ieee80211LMac *>(getContainingNicModule(this)->getSubmodule("mac"));
         startRxTimer = new cMessage("startRxTimeout");
         inactivityTimer = new cMessage("blockAckInactivityTimer");
@@ -60,15 +63,16 @@ void LHcf::initialize(int stage)
         ctsProcedure = new CtsProcedure();
         ctsPolicy = check_and_cast<ICtsPolicy *>(getSubmodule("ctsPolicy"));
         if (originatorBlockAckAgreementPolicy && recipientBlockAckAgreementPolicy) {
-            recipientBlockAckAgreementHandler = new RecipientBlockAckAgreementHandler();
-            originatorBlockAckAgreementHandler = new OriginatorBlockAckAgreementHandler();
+            recipientBlockAckAgreementHandler = new LRecipientBlockAckAgreementHandler();
+            originatorBlockAckAgreementHandler = new LOriginatorBlockAckAgreementHandler(par("addbaFailureTimeout"));
             originatorBlockAckProcedure = new OriginatorBlockAckProcedure();
-            recipientBlockAckProcedure = new RecipientBlockAckProcedure();
+            recipientBlockAckProcedure = new LRecipientBlockAckProcedure();
         }
         WATCH_EXPR("frameSequenceInfo", getFrameSequenceInfo());
     }
 }
 
+// Returns the channel access parameters of the EDCA functions.
 std::vector<ChannelAccessParameters> LHcf::getChannelAccessParams() {
     return edca->getChannelAccessParams();
 }
@@ -92,15 +96,7 @@ void LHcf::processUpperFrame(Packet *packet, const Ptr<const Ieee80211DataOrMgmt
     // non-QoS STA using the access category AC_BE shall send them using the access category AC_VO.
     // Management frames are exempted from any and all restrictions on transmissions arising from admission
     // control procedures.
-    AccessCategory ac = AccessCategory(-1);
-    if (dynamicPtrCast<const Ieee80211MgmtHeader>(header)) { // TODO + non-QoS frames
-        ac = AccessCategory::AC_VO;
-    }
-    else if (auto dataHeader = dynamicPtrCast<const Ieee80211DataHeader>(header)) {
-        ac = edca->classifyFrame(dataHeader);
-    }
-    else
-        throw cRuntimeError("Unknown message type");
+    AccessCategory ac = classifyUpperFrame(header);
     EV_INFO << "The upper frame has been classified as a " << printAccessCategory(ac) << " frame." << endl;
     auto pendingQueue = edca->getEdcaf(ac)->getPendingQueue();
     pendingQueue->enqueuePacket(packet);
@@ -113,6 +109,17 @@ void LHcf::processUpperFrame(Packet *packet, const Ptr<const Ieee80211DataOrMgmt
     }
 }
 
+// Returns the access category of an upper frame (management frames: AC_VO); subclasses may change it.
+AccessCategory LHcf::classifyUpperFrame(const Ptr<const Ieee80211DataOrMgmtHeader>& header)
+{
+    if (dynamicPtrCast<const Ieee80211MgmtHeader>(header)) // TODO + non-QoS frames
+        return AccessCategory::AC_VO;
+    else if (auto dataHeader = dynamicPtrCast<const Ieee80211DataHeader>(header))
+        return edca->classifyFrame(dataHeader);
+    else
+        throw cRuntimeError("Unknown message type");
+}
+
 void LHcf::processLowerFrame(Packet *packet, const Ptr<const Ieee80211MacHeader>& header)
 {
     Enter_Method("processLowerFrame(%s)", packet->getName());
@@ -123,6 +130,11 @@ void LHcf::processLowerFrame(Packet *packet, const Ptr<const Ieee80211MacHeader>
         if ((!isForUs(header) && !startRxTimer->isScheduled()) || isForUs(header)) {
             // IMPORTANT: Control frames, e.g., ACKs, are processed here.
             frameSequenceHandler->processResponse(packet);
+            // As INET 4.7: the response timeout is only cancelled when the frame was processed as the
+            // response. A frame not for us (e.g., the ACK to another station whose frame collided with
+            // ours and was captured) must leave it running; otherwise the frame sequence waits for good
+            // and the next grant fails ("Channel access granted while a frame sequence is running").
+            cancelEvent(startRxTimer);
         }
         else {
             EV_INFO << "This frame is not for us" << std::endl;
@@ -131,7 +143,6 @@ void LHcf::processLowerFrame(Packet *packet, const Ptr<const Ieee80211MacHeader>
             emit(packetDroppedSignal, packet, &details);
             delete packet;
         }
-        cancelEvent(startRxTimer);
     }
     else if (hcca->isOwning())
         throw cRuntimeError("Hcca is unimplemented!");
@@ -152,20 +163,23 @@ void LHcf::channelGranted(IChannelAccess *channelAccess)
     // IMPORTANT: This function is copied for reinstantiation of EDCAF (casting to LEdcaf) and proper use of LEdca - otherwise causes SEGFAULT.
     Enter_Method("channelGranted");
     auto edcaf = check_and_cast<LEdcaf *>(channelAccess);
-    if (edcaf) {
-        AccessCategory ac = edcaf->getAccessCategory();
-        EV_DETAIL << "Channel access granted to the " << printAccessCategory(ac) << " queue" << std::endl;
+    AccessCategory ac = edcaf->getAccessCategory();
+    EV_DETAIL << "Channel access granted to the " << printAccessCategory(ac) << " queue" << std::endl;
+    bool accepted = acceptChannelGrant(ac);
+    if (accepted)
         edcaf->getTxopProcedure()->startTxop(ac);
-        auto internallyCollidedEdcafs = edca->getInternallyCollidedEdcafsModified();
-        if (internallyCollidedEdcafs.size() > 0) {
-            EV_INFO << "Internal collision happened with the following queues:" << std::endl;
-            handleInternalCollision(internallyCollidedEdcafs);
-            emit(edcaCollisionDetectedSignal, (unsigned long)internallyCollidedEdcafs.size());
-        }
-        startFrameSequence(ac);
+    auto internallyCollidedEdcafs = edca->getInternallyCollidedEdcafsModified();
+    if (internallyCollidedEdcafs.size() > 0) {
+        EV_INFO << "Internal collision happened with the following queues:" << std::endl;
+        handleInternalCollision(internallyCollidedEdcafs);
+        emit(edcaCollisionDetectedSignal, (unsigned long)internallyCollidedEdcafs.size());
     }
-    else
-        throw cRuntimeError("Channel access granted but channel owner not found!");
+    if (!accepted) {
+        EV_INFO << "The " << printAccessCategory(ac) << " queue does not use the channel now, releasing it" << std::endl;
+        edcaf->releaseChannel(this);
+        return;
+    }
+    startFrameSequence(ac);
 }
 
 FrameSequenceContext *LHcf::buildContext(AccessCategory ac)
@@ -209,8 +223,12 @@ void LHcf::transmitFrame(Packet *packet, simtime_t ifs)
             // IMPORTANT: Disable ACKs for experiments
             if (!isAckRequired)
                 dataHeader->setAckPolicy(AckPolicy::NO_ACK);
-            //dataHeader->setAckPolicy(ackPolicy);
+            else if (applyOriginatorAckPolicy)
+                dataHeader->setAckPolicy(ackPolicy);
             packet->insertAtFront(dataHeader);
+            // the rate selection and the Duration/ID field below depend on the ack policy (INET's
+            // Hcf passes them the header from before the update)
+            header = packet->peekAtFront<Ieee80211MacHeader>();
         }
         auto mode = rateSelection->computeMode(packet, header, txop);
         setFrameMode(packet, header, mode);
@@ -238,13 +256,27 @@ void LHcf::transmitFrame(Packet *packet, simtime_t ifs)
 
 void LHcf::startFrameSequence(AccessCategory ac)
 {
-    frameSequenceHandler->startFrameSequence(new HcfFs(), buildContext(ac), this);
+    frameSequenceHandler->startFrameSequence(new LHcfFs(this), buildContext(ac), this);
     emit(IFrameSequenceHandler::frameSequenceStartedSignal, frameSequenceHandler->getContext());
 }
 
 void LHcf::handleInternalCollision(std::vector<LEdcaf *> internallyCollidedEdcafs)
 {
+    // An access category without a frame to transmit (only a BlockAckReq pending, or its
+    // frames removed meanwhile) has no frame to count the collision against; it contends again
+    // if it has anything to send. These first, then the others.
+    std::vector<LEdcaf *> withFrame;
     for (auto edcaf : internallyCollidedEdcafs) {
+        if (edcaf->getInProgressFrames()->getFrameToTransmit() != nullptr)
+            withFrame.push_back(edcaf);
+        else {
+            AccessCategory ac = edcaf->getAccessCategory();
+            EV_INFO << printAccessCategory(ac) << " (no frame to transmit)" << endl;
+            if (hasFrameToTransmit(ac))
+                edcaf->requestChannel(this);
+        }
+    }
+    for (auto edcaf : withFrame) {
         AccessCategory ac = edcaf->getAccessCategory();
         auto dataRecoveryProcedure = edcaf->getRecoveryProcedure();
         Packet *internallyCollidedFrame = edcaf->getInProgressFrames()->getFrameToTransmit();
@@ -532,9 +564,18 @@ bool LHcf::hasFrameToTransmit(AccessCategory ac)
 {
     auto edcaf = edca->getEdcaf(ac);
     if (edcaf)
-        return !edcaf->getPendingQueue()->isEmpty() || edcaf->getInProgressFrames()->hasInProgressFrames();
+        return !edcaf->getPendingQueue()->isEmpty() || edcaf->getInProgressFrames()->hasInProgressFrames() || isBlockAckReqPending(ac);
     else
         throw cRuntimeError("Hcca is unimplemented");
+}
+
+// Tells whether the access category has outstanding frames whose BlockAckReq is due.
+bool LHcf::isBlockAckReqPending(AccessCategory ac)
+{
+    // outstanding frames whose BlockAckReq has not been sent (or must be repeated)
+    auto edcaf = edca->getEdcaf(ac);
+    return originatorAckPolicy != nullptr && edcaf->getInProgressFrames()->getLength() > 0 &&
+           originatorAckPolicy->isBlockAckReqNeeded(edcaf->getInProgressFrames(), edcaf->getTxopProcedure());
 }
 
 bool LHcf::hasFrameToTransmit()
@@ -552,10 +593,12 @@ void LHcf::frameSequenceFinished()
     emit(IFrameSequenceHandler::frameSequenceFinishedSignal, frameSequenceHandler->getContext());
     auto edcaf = edca->getChannelOwner();
     if (edcaf) {
-        bool startContention = hasFrameToTransmit(); // TODO outstanding frame
+        AccessCategory ac = edcaf->getAccessCategory();
+        bool startContention = hasFrameToTransmit(ac); // also for a pending BlockAckReq
         edcaf->releaseChannel(this);
         mac->sendDownPendingRadioConfigMsg(); // TODO review
         edcaf->getTxopProcedure()->endTxop();
+        handleTxopEnd(ac);
         if (startContention)
             edcaf->requestChannel(this);
     }

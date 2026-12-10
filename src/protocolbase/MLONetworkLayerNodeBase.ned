@@ -1,5 +1,6 @@
 //
 // Copyright (C) 2020 OpenSim Ltd.
+// Modified by Doganalp Ergenc, 2026
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //

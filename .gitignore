@@ -23,3 +23,9 @@
 CLAUDE.md
 TODO.md
 
+# Not part of the published model: Claude, notes, results, result processing, shell scripts
+.claude/
+notes.md
+critics.md
+/simulations/**/results/
+/result-processing/

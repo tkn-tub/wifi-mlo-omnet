@@ -1,4 +1,6 @@
 //
+// Modified by Doganalp Ergenc, 2026
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Lesser General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -32,6 +34,7 @@ void LEdca::initialize(int stage)
     }
 }
 
+// Returns the current backoff counter of every access category.
 std::vector<ChannelAccessParameters> LEdca::getChannelAccessParams() {
     // Returns immediate backoff counter for each AC on the respective interface
     std::vector<ChannelAccessParameters> parameters;
@@ -55,6 +58,7 @@ void LEdca::releaseChannelAccess(AccessCategory ac, IChannelAccess::ICallback *c
     edcafs[ac]->releaseChannel(callback);
 }
 
+// Returns the EDCA functions that collided internally, as LEdcaf.
 std::vector<LEdcaf *> LEdca::getInternallyCollidedEdcafsModified()
 {
     // IMPORTANT: vectors of inherited objects are problematic to cast in virtual functions. Thus this function is modified here and used accordingly within HCF.
